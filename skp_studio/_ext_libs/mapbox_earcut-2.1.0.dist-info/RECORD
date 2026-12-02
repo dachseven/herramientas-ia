@@ -1,0 +1,10 @@
+mapbox_earcut/py.typed,sha256=47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU,0
+mapbox_earcut/_core.cp313-win_amd64.pyd,sha256=QMBXShdcDiADp6H8vo54xh8SDEa5J1KX1hN0_MTD-Qk,191488
+mapbox_earcut/_core.pyi,sha256=J9ArImyR__h54L8-bavFiI1Uo-IZRXH664GltNP_99k,1215
+mapbox_earcut/__init__.py,sha256=CmO7iZ_4aa9ruvS_aOQlSWHODw56co7wEFiUUgls8mo,857
+mapbox_earcut-2.1.0.dist-info/DELVEWHEEL,sha256=ji1DC5aatntKTZMifWjposX2NbSoGvH-mB1CE1_MI7U,412
+mapbox_earcut-2.1.0.dist-info/METADATA,sha256=5gje1-6KZn8sntDFI5XmEn1dVjsk9xPxrRT5v5NsRC4,2538
+mapbox_earcut-2.1.0.dist-info/RECORD,,
+mapbox_earcut-2.1.0.dist-info/WHEEL,sha256=dXz53UX_wVrENU3pg7IjBHl1TfATF0jKSXtQDtrFnLw,105
+mapbox_earcut-2.1.0.dist-info/licenses/LICENSE.md,sha256=SP43-dQ21gSrTOjPxlPiq4xtZjj4LUA48PKrjZp2eE0,956
+mapbox_earcut.libs/msvcp140-a4c2229bdc2a2a630acdc095b4d86008.dll,sha256=pMIim9wqKmMKzcCVtNhgCOXD47x3cxdDVPPaT1vrnN4,575056

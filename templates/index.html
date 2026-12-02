@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Mesh Repair Studio — Local</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- HEADER -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon">◈</span>
+        <div>
+          <h1>3D Mesh Repair Studio</h1>
+          <span class="subtitle">100% Local · SketchUp-Safe · Trimesh + PyMeshLab + Manifold3D</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <label class="btn btn-primary file-btn">
+          📂 Cargar Modelo 3D
+          <input type="file" id="fileInput" accept=".stl,.obj,.ply,.glb,.gltf,.3mf,.off,.dae" hidden />
+        </label>
+        <span id="fileNameBadge" class="file-badge">Sin archivo</span>
+
+        <div class="export-group">
+          <select id="exportFormat" class="select-sm">
+            <option value="stl">.STL (Binario)</option>
+            <option value="3mf">.3MF</option>
+            <option value="obj">.OBJ</option>
+            <option value="glb">.GLB</option>
+            <option value="ply">.PLY</option>
+          </select>
+          <button id="btnExport" class="btn btn-success" disabled>⬇ Exportar</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN WORKSPACE -->
+    <div class="workspace">
+      <!-- LEFT SIDEBAR: TOOLS -->
+      <aside class="sidebar-left">
+        <!-- PRESETS -->
+        <section class="panel-card">
+          <div class="panel-title">⚡ Presets Rápidos (1 Clic)</div>
+          <div class="btn-stack">
+            <button class="btn btn-safe" onclick="applyOp('preset', {name: 'sketchup_safe'})" title="Suelda vértices, limpia caras, repara non-manifold, corrige normales y cierra huecos chicos sin mover paredes.">
+              🛡️ Pieza Técnica SketchUp (Seguro)
+            </button>
+            <button class="btn btn-accent" onclick="applyOp('preset', {name: 'sketchup_boolean'})" title="Separa sólidos superpuestos y los une con Manifold3D sin deformar paredes, luego apoya en Z=0.">
+              🧱 Unión Booleana Exacta + Z=0
+            </button>
+            <button class="btn btn-warn" onclick="applyOp('preset', {name: 'ai_cleanup'})" title="Limpia fragmentos flotantes, repara non-manifold, cierra huecos y aplica suavizado Taubin leve.">
+              🤖 Limpieza Modelo IA / Escaneo
+            </button>
+          </div>
+        </section>
+
+        <!-- 1. TECHNICAL / SKETCHUP SAFE -->
+        <details class="tool-group" open>
+          <summary>🛡️ Reparación Técnica Segura (No deforma)</summary>
+          <div class="tool-body">
+            <div class="tool-row">
+              <label>Tolerancia soldado:</label>
+              <input type="number" id="weldTol" value="0.00001" step="0.00001" min="0" />
+              <button class="btn btn-sm" onclick="applyOp('merge_vertices', {tolerance: +val('weldTol')})">Soldar Vértices</button>
+            </div>
+
+            <button class="btn btn-full" onclick="applyOp('clean_degenerate')">🧹 Limpiar Caras Área 0 y Duplicadas</button>
+            <button class="btn btn-full" onclick="applyOp('fix_normals')">🧭 Unificar y Corregir Normales</button>
+
+            <div class="tool-row">
+              <select id="nmMethod">
+                <option value="split">Dividir vértices (Seguro)</option>
+                <option value="remove_faces">Eliminar caras</option>
+              </select>
+              <button class="btn btn-sm" onclick="applyOp('repair_non_manifold', {method: val('nmMethod')})">Reparar Non-Manifold</button>
+            </div>
+
+            <div class="tool-row">
+              <label>Máx. aristas hueco:</label>
+              <input type="number" id="holeMax" value="30" min="3" max="5000" />
+              <button class="btn btn-sm" onclick="applyOp('fill_holes', {max_hole_size: +val('holeMax')})">Cerrar Huecos</button>
+            </div>
+
+            <div class="tool-row">
+              <label>Mín. caras pieza:</label>
+              <input type="number" id="minFaces" value="20" min="1" />
+              <button class="btn btn-sm" onclick="applyOp('remove_small', {min_faces: +val('minFaces'), keep_largest_only: false})">Quitar Sueltas</button>
+            </div>
+            <button class="btn btn-full" onclick="applyOp('remove_small', {keep_largest_only: true})">🎯 Conservar Solo Cuerpo Principal</button>
+
+            <div class="sub-box">
+              <div class="sub-title">Engrosar Planos Espesor Cero (SketchUp)</div>
+              <div class="tool-row">
+                <input type="number" id="thickVal" value="0.5" step="0.1" min="0.01" />
+                <select id="thickDir">
+                  <option value="inward">Hacia adentro</option>
+                  <option value="outward">Hacia afuera</option>
+                  <option value="both">Ambos lados</option>
+                </select>
+                <button class="btn btn-sm" onclick="applyOp('thicken', {thickness: +val('thickVal'), direction: val('thickDir')})">Engrosar</button>
+              </div>
+            </div>
+
+            <button class="btn btn-full btn-accent" onclick="applyOp('manifold_union')">🧱 Unión Booleana Exacta (Manifold3D)</button>
+          </div>
+        </details>
+
+        <!-- 2. RECONSTRUCTION -->
+        <details class="tool-group">
+          <summary>🔨 Reconstrucción (Mallas muy rotas)</summary>
+          <div class="tool-body">
+            <p class="hint">⚠️ Re-muestrea la geometría. Útil para escaneos o mallas imposibles de cerrar; puede redondear esquinas finas.</p>
+            <div class="tool-row">
+              <label>Resolución Voxel:</label>
+              <input type="number" id="voxRes" value="128" min="16" max="384" step="16" />
+              <button class="btn btn-sm" onclick="applyOp('voxel_remesh', {resolution: +val('voxRes')})">Voxel Remesh</button>
+            </div>
+            <div class="tool-row">
+              <label>Poisson Depth:</label>
+              <input type="number" id="poissonDepth" value="8" min="4" max="11" />
+              <button class="btn btn-sm" onclick="applyOp('poisson', {depth: +val('poissonDepth')})">Poisson</button>
+            </div>
+            <button class="btn btn-full" onclick="applyOp('convex_hull')">📦 Envolvente Convexa (Convex Hull)</button>
+          </div>
+        </details>
+
+        <!-- 3. OPTIMIZATION & RETOPOLOGY -->
+        <details class="tool-group">
+          <summary>⚙️ Optimización y Suavizado</summary>
+          <div class="tool-body">
+            <div class="tool-row">
+              <label>Simplificar (ratio):</label>
+              <input type="number" id="decRatio" value="0.5" step="0.05" min="0.05" max="0.95" />
+              <button class="btn btn-sm" onclick="applyOp('decimate', {target_ratio: +val('decRatio'), preserve_boundary: document.getElementById('decBound').checked})">Decimar</button>
+            </div>
+            <label class="chk"><input type="checkbox" id="decBound" checked /> Preservar bordes técnicos</label>
+
+            <div class="tool-row">
+              <select id="smoothMethod">
+                <option value="taubin">Taubin (Sin encoger)</option>
+                <option value="laplacian">Laplaciano</option>
+              </select>
+              <input type="number" id="smoothIter" value="5" min="1" max="50" style="width:55px" />
+              <button class="btn btn-sm" onclick="applyOp('smooth', {method: val('smoothMethod'), iterations: +val('smoothIter')})">Suavizar</button>
+            </div>
+
+            <div class="tool-row">
+              <select id="subMethod">
+                <option value="midpoint">Midpoint (Exacto)</option>
+                <option value="loop">Loop (Orgánico)</option>
+              </select>
+              <button class="btn btn-sm" onclick="applyOp('subdivide', {method: val('subMethod')})">Subdividir</button>
+            </div>
+          </div>
+        </details>
+
+        <!-- 4. TRANSFORM & 3D PRINT -->
+        <details class="tool-group">
+          <summary>📐 Escala, Unidades e Impresión 3D</summary>
+          <div class="tool-body">
+            <button class="btn btn-full" onclick="applyOp('drop_to_bed', {center_xy: true})">⬇️ Apoyar en Cama (Z=0) y Centrar</button>
+
+            <div class="tool-row">
+              <label>Factor escala:</label>
+              <input type="number" id="scaleFactor" value="10" step="0.1" min="0.0001" />
+              <button class="btn btn-sm" onclick="applyOp('scale', {factor: +val('scaleFactor')})">Escalar</button>
+            </div>
+            <div class="quick-grid">
+              <button class="btn btn-xs" onclick="applyOp('scale', {factor: 1000})">m → mm (×1000)</button>
+              <button class="btn btn-xs" onclick="applyOp('scale', {factor: 10})">cm → mm (×10)</button>
+              <button class="btn btn-xs" onclick="applyOp('scale', {factor: 25.4})">in → mm (×25.4)</button>
+              <button class="btn btn-xs" onclick="applyOp('scale', {factor: 0.1})">×0.1</button>
+            </div>
+
+            <div class="quick-grid" style="margin-top:6px;">
+              <button class="btn btn-xs" onclick="applyOp('rotate', {axis: 'x', degrees: 90})">↻ Rot X 90°</button>
+              <button class="btn btn-xs" onclick="applyOp('rotate', {axis: 'y', degrees: 90})">↻ Rot Y 90°</button>
+              <button class="btn btn-xs" onclick="applyOp('rotate', {axis: 'z', degrees: 90})">↻ Rot Z 90°</button>
+              <button class="btn btn-xs" onclick="applyOp('mirror', {axis: 'x'})">⇄ Espejar X</button>
+            </div>
+          </div>
+        </details>
+      </aside>
+
+      <!-- CENTER 3D VIEWPORT -->
+      <main class="viewport-wrap" id="dropZone">
+        <div class="viewport-toolbar">
+          <div class="tb-group">
+            <button id="btnUndo" class="btn btn-xs" onclick="historyAction('undo')" disabled>↩ Deshacer</button>
+            <button id="btnRedo" class="btn btn-xs" onclick="historyAction('redo')" disabled>↪ Rehacer</button>
+            <button id="btnReset" class="btn btn-xs" onclick="historyAction('reset')" disabled>⟲ Original</button>
+          </div>
+
+          <div class="tb-group">
+            <button id="btnCompare" class="btn btn-xs toggle-btn" onclick="toggleCompare()" disabled title="Alterna entre el modelo original y el reparado">
+              👁️ Viendo: Reparado
+            </button>
+          </div>
+
+          <div class="tb-group">
+            <button class="btn btn-xs toggle-btn active" id="btnSolid" onclick="setShading('solid')">Sólido</button>
+            <button class="btn btn-xs toggle-btn" id="btnWire" onclick="toggleWireframe()">Wireframe</button>
+            <button class="btn btn-xs toggle-btn" id="btnXray" onclick="toggleXray()">X-Ray</button>
+            <button class="btn btn-xs toggle-btn active" id="btnErrors" onclick="toggleErrorOverlays()">Errores (Huecos/NM)</button>
+            <button class="btn btn-xs" onclick="resetCamera()">🎯 Centrar Vista</button>
+          </div>
+        </div>
+
+        <div id="canvasContainer" class="canvas-container"></div>
+
+        <div id="emptyState" class="empty-state">
+          <div class="empty-box">
+            <div style="font-size: 42px; margin-bottom: 10px;">📦</div>
+            <h2>Arrastrá tu modelo 3D acá</h2>
+            <p>Soporta <b>.STL, .OBJ, .3MF, .GLB, .PLY, .DAE, .OFF</b></p>
+            <p class="hint">Todo se procesa 100% en tu PC sin subir nada a internet.</p>
+          </div>
+        </div>
+
+        <div id="loadingOverlay" class="loading-overlay hidden">
+          <div class="spinner"></div>
+          <div id="loadingText">Procesando geometría...</div>
+        </div>
+
+        <div class="viewport-legend">
+          <span class="leg-item"><i class="dot dot-red"></i> Bordes abiertos (Huecos)</span>
+          <span class="leg-item"><i class="dot dot-yellow"></i> Aristas Non-Manifold</span>
+        </div>
+      </main>
+
+      <!-- RIGHT SIDEBAR: DIAGNOSTICS & LOGS -->
+      <aside class="sidebar-right">
+        <section class="panel-card">
+          <div class="panel-title">🔍 Diagnóstico en Tiempo Real</div>
+          <div id="diagStatus" class="status-banner status-idle">Esperando modelo...</div>
+
+          <div class="diag-grid" id="diagGrid">
+            <div class="diag-item"><span>Vértices</span><strong id="dVerts">-</strong></div>
+            <div class="diag-item"><span>Caras</span><strong id="dFaces">-</strong></div>
+            <div class="diag-item"><span>Componentes</span><strong id="dComp">-</strong></div>
+            <div class="diag-item"><span>Euler χ</span><strong id="dEuler">-</strong></div>
+
+            <div class="diag-item warn-box"><span>Bordes abiertos</span><strong id="dBoundary">-</strong></div>
+            <div class="diag-item warn-box"><span>Non-Manifold</span><strong id="dNonManifold">-</strong></div>
+            <div class="diag-item warn-box"><span>Caras área 0</span><strong id="dDegenerate">-</strong></div>
+            <div class="diag-item warn-box"><span>Caras duplicadas</span><strong id="dDuplicate">-</strong></div>
+          </div>
+
+          <div class="dims-box">
+            <div class="sub-title">Dimensiones (Bounding Box)</div>
+            <div class="dims-row"><span>X:</span> <strong id="dDimX">-</strong></div>
+            <div class="dims-row"><span>Y:</span> <strong id="dDimY">-</strong></div>
+            <div class="dims-row"><span>Z:</span> <strong id="dDimZ">-</strong></div>
+            <div class="dims-row"><span>Área:</span> <strong id="dArea">-</strong></div>
+            <div class="dims-row"><span>Volumen:</span> <strong id="dVol">-</strong></div>
+          </div>
+        </section>
+
+        <section class="panel-card log-card">
+          <div class="panel-title">📜 Historial de Operaciones</div>
+          <div id="logList" class="log-list">
+            <div class="log-entry">Listo para cargar un modelo.</div>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

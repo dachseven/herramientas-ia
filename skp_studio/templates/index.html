@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SKP Technical Repair Studio — SketchUp Nativo</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon">📐</span>
+        <div>
+          <h1>SKP Technical Repair Studio</h1>
+          <span class="subtitle">Reparación directa de .SKP · Paredes rectas · Soldado · Coplanares limpias</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <label class="btn btn-primary file-btn">
+          📂 Cargar .SKP
+          <input type="file" id="fileInput" accept=".skp" hidden />
+        </label>
+        <span id="fileNameBadge" class="file-badge">Sin archivo .skp</span>
+
+        <div class="export-group">
+          <select id="exportFormat" class="select-sm">
+            <option value="skp">.SKP (SketchUp)</option>
+            <option value="stl">.STL (Impresión 3D)</option>
+          </select>
+          <button id="btnExport" class="btn btn-success" disabled>⬇ Exportar</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="sidebar-left">
+        <section class="panel-card">
+          <div class="panel-title">⚡ Presets SketchUp (1 Clic)</div>
+          <div class="btn-stack">
+            <button class="btn btn-safe" onclick="runPreset('perfect_groups')">
+              🏛️ Práctica Perfecta (Conservar Grupos)
+            </button>
+            <button class="btn btn-accent" onclick="runPreset('solid_merged')">
+              🧱 Unir Paredes + Sólido Único
+            </button>
+          </div>
+        </section>
+
+        <section class="panel-card">
+          <div class="panel-title">🛠️ Configuración Técnica Detallada</div>
+          <div class="tool-body">
+            <label class="chk"><input type="checkbox" id="pWeldOn" checked /> Soldar paredes/vértices casi unidos</label>
+            <div class="tool-row">
+              <label>Distancia soldado (mm):</label>
+              <input type="number" id="pWeldMm" value="0.5" step="0.1" min="0" />
+            </div>
+
+            <hr class="sep" />
+            <label class="chk"><input type="checkbox" id="pStraighten" checked /> Enderezar paredes casi rectas (X/Y/Z)</label>
+            <div class="tool-row">
+              <label>Desvío máx. (°):</label>
+              <input type="number" id="pAngleDeg" value="2.5" step="0.5" min="0.1" max="15" />
+            </div>
+            <div class="tool-row">
+              <label>Alinear plano (mm):</label>
+              <input type="number" id="pSnapMm" value="1.0" step="0.1" min="0.05" />
+            </div>
+
+            <hr class="sep" />
+            <label class="chk"><input type="checkbox" id="pDissolve" checked /> Unir caras coplanares (quitar triángulos)</label>
+            <div class="tool-row">
+              <label>Ángulo coplanar (°):</label>
+              <input type="number" id="pDissolveDeg" value="0.5" step="0.1" min="0.05" max="5" />
+            </div>
+
+            <hr class="sep" />
+            <label class="chk"><input type="checkbox" id="pLoose" checked /> Eliminar líneas y vértices sueltos</label>
+            <label class="chk"><input type="checkbox" id="pNormals" checked /> Corregir caras invertidas (blancas afuera)</label>
+            <label class="chk"><input type="checkbox" id="pHoles" checked /> Cerrar huecos chicos</label>
+            <div class="tool-row">
+              <label>Máx. lados hueco:</label>
+              <input type="number" id="pHoleSides" value="32" min="3" max="500" />
+            </div>
+
+            <hr class="sep" />
+            <label class="chk"><input type="checkbox" id="pMergeObjs" /> Fusionar todos los grupos/componentes</label>
+
+            <button class="btn btn-primary btn-full" style="margin-top:8px; text-align:center;" onclick="applyCustomRepair()">
+              ▶ Aplicar Reparación al .SKP
+            </button>
+          </div>
+        </section>
+      </aside>
+
+      <main class="viewport-wrap" id="dropZone">
+        <div class="viewport-toolbar">
+          <div class="tb-group">
+            <button id="btnUndo" class="btn btn-xs" onclick="historyAction('undo')" disabled>↩ Deshacer</button>
+            <button id="btnRedo" class="btn btn-xs" onclick="historyAction('redo')" disabled>↪ Rehacer</button>
+          </div>
+          <div class="tb-group">
+            <button id="btnCompare" class="btn btn-xs toggle-btn" onclick="toggleCompare()" disabled>
+              👁️ Viendo: Reparado
+            </button>
+          </div>
+          <div class="tb-group">
+            <button class="btn btn-xs toggle-btn" id="btnWire" onclick="toggleWireframe()">Wireframe</button>
+            <button class="btn btn-xs toggle-btn" id="btnXray" onclick="toggleXray()">X-Ray</button>
+            <button class="btn btn-xs toggle-btn active" id="btnErrors" onclick="toggleErrorOverlays()">Errores</button>
+            <button class="btn btn-xs" onclick="resetCamera()">🎯 Centrar</button>
+          </div>
+        </div>
+
+        <div id="canvasContainer" class="canvas-container"></div>
+
+        <div id="emptyState" class="empty-state">
+          <div class="empty-box">
+            <div style="font-size: 42px; margin-bottom: 10px;">📐</div>
+            <h2>Arrastrá tu archivo .SKP acá</h2>
+            <p>Endereza paredes, suelda uniones y limpia caras coplanares directo en <b>.SKP</b>.</p>
+          </div>
+        </div>
+
+        <div id="loadingOverlay" class="loading-overlay hidden">
+          <div class="spinner"></div>
+          <div id="loadingText">Procesando .SKP en Blender...</div>
+        </div>
+
+        <div class="viewport-legend">
+          <span class="leg-item"><i class="dot dot-red"></i> Bordes abiertos (Huecos)</span>
+          <span class="leg-item"><i class="dot dot-yellow"></i> Aristas Non-Manifold</span>
+        </div>
+      </main>
+
+      <aside class="sidebar-right">
+        <section class="panel-card">
+          <div class="panel-title">🔍 Diagnóstico SKP</div>
+          <div id="diagStatus" class="status-banner status-idle">Esperando .SKP...</div>
+
+          <div class="diag-grid">
+            <div class="diag-item"><span>Objetos/Grupos</span><strong id="dObjs">-</strong></div>
+            <div class="diag-item"><span>Vértices</span><strong id="dVerts">-</strong></div>
+            <div class="diag-item"><span>Caras (N-gons)</span><strong id="dFaces">-</strong></div>
+            <div class="diag-item warn-box"><span>Bordes abiertos</span><strong id="dBoundary">-</strong></div>
+            <div class="diag-item warn-box"><span>Non-Manifold</span><strong id="dNonManifold">-</strong></div>
+          </div>
+
+          <div class="dims-box">
+            <div class="sub-title">Dimensiones (metros)</div>
+            <div class="dims-row"><span>X:</span> <strong id="dDimX">-</strong></div>
+            <div class="dims-row"><span>Y:</span> <strong id="dDimY">-</strong></div>
+            <div class="dims-row"><span>Z:</span> <strong id="dDimZ">-</strong></div>
+          </div>
+        </section>
+
+        <section class="panel-card log-card">
+          <div class="panel-title">📜 Historial</div>
+          <div id="logList" class="log-list">
+            <div class="log-entry">Listo para cargar un .SKP.</div>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
